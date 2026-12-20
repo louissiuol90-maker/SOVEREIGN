@@ -12,7 +12,11 @@ indicator with reasons.
 
 **Sovereign collects no data. Nothing leaves your device.**
 
-- No personal data is collected, stored, transmitted, or shared.
+- No personal data is collected, transmitted, or shared. Settings
+  (category toggles, trusted apps), and — only if you turn tower
+  tracking on — a serving-cell log, are stored locally in app storage
+  on your device and never transmitted unless you share the log
+  yourself via the share sheet.
 - No accounts, no analytics, no advertising, no trackers.
 - Sovereign makes no network calls.
 - Sovereign does not read messages, calls, photos, audio, files, or network
@@ -28,6 +32,10 @@ indicator with reasons.
   never transmitted.
 - **Access network state**: to read current network transport, VPN and
   private-DNS state. Traffic is not inspected.
+- **Read phone state + precise location** (optional, runtime, tower
+  tracking only): Android requires both to read serving-cell info.
+  Location is not used for anything else and is never transmitted.
+  Deny them and tracking stays off.
 
 ## Children
 

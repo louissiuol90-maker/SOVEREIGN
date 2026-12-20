@@ -27,6 +27,9 @@ What it checks:
 • Apps allowed to install unknown apps
 • Microphone/camera access allowed (AppOps)
 • Battery temperature and current network state
+• Drop-down finding categories, category on/off toggles, trust-an-app
+• Optional tower tracking log (log-only, never scored; Android exposes
+  no tower credentials, so it cannot prove a tower genuine)
 
 Honest by design:
 • A probability indicator of compromise signs — not proof of interception,
