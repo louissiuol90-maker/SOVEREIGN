@@ -14,6 +14,14 @@
          read traffic, messages, calls, photos or audio. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Tower tracking ONLY, requested at runtime when the user turns
+         tracking on. Android requires READ_PHONE_STATE +
+         ACCESS_FINE_LOCATION to read serving-cell info
+         (TelephonyManager.allCellInfo). Log stays on-device,
+         log-only, never scored. See README. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
