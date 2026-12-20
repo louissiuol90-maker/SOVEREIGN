@@ -47,8 +47,43 @@ lists it as unknown instead of inventing a value.
     points you to Settings → Privacy → Privacy dashboard.
 11. **Battery** — level, temperature, charging state. Heat while idle is a
     weak signal only, and scored that way.
-12. **Current network** — transport (Wi-Fi/mobile/VPN), operator and roaming
-    where readable without dangerous permissions. Informational, scored 0.
+12. **Current network** — transport (Wi-Fi/mobile/VPN), operator and roaming.
+    Informational, scored 0.
+
+## Your controls (v1.1)
+
+- **Drop-down categories** — findings are grouped into collapsible cards
+  (Sideloaded apps, Permissions, Accessibility, Device admins, Overlays,
+  Install unknown apps, VPN & DNS, Security patch, Battery,
+  Network & tower, Couldn't read). Each header shows worst-severity dot,
+  finding count and points. Red/warning categories start expanded; OK
+  ones start collapsed. Tap to open/close.
+- **Rescan** — rerun the check any time.
+- **Category toggles** — Settings lets you turn any check category off.
+  Off categories are skipped and excluded from the score, and shown as
+  "off". Saved on-device.
+- **Trust an app** — app-specific findings have a "Trust this app" button.
+  Trusted apps are excluded from scoring and listed in Settings, where
+  you can un-trust them. Per-app points stop at each category cap;
+  trusting an app lets the next flagged app take its points on rescan.
+- **No sensitivity multiplier** — deliberately. The published weights are
+  the whole story; a multiplier would make scores incomparable and less
+  honest. Control comes from toggles + trust instead.
+
+## Tower tracking (v1.1)
+
+Optional, off by default. Turn it on in the Tower tracking card and
+Sovereign polls serving-cell info every 10 seconds **while the app is
+open**, appending a log entry whenever operator, network type
+(LTE/NR/etc), cell ID (CI/NCI), TAC/LAC or roaming state changes, with
+timestamp and signal dBm. The log is a local file in app storage; view
+the latest entries in-app, clear it, or share it via the Android share
+sheet.
+
+**Honest limit:** Android exposes no tower credentials or authentication
+result to ordinary apps. The log shows *that* your serving cell changed —
+it cannot prove a tower is genuine or fake. Tower tracking is
+**log-only and never adds score points.**
 
 ## Scoring
 
@@ -91,9 +126,14 @@ Checks Android blocks score 0 and appear under **Couldn't read**.
   the app itself.
 - `ACCESS_NETWORK_STATE` — normal permission, to read current transport,
   VPN and private-DNS state. Sovereign does not inspect traffic.
+- `READ_PHONE_STATE` + `ACCESS_FINE_LOCATION` — **tower tracking only**,
+  requested at runtime only when you turn tracking on. Android requires
+  both to read serving-cell info (`TelephonyManager.allCellInfo`).
+  Sovereign does not use location for anything else and never transmits
+  it. Deny them and tracking simply stays off; the score is unaffected.
 
-No dangerous (runtime) permissions are requested. No location, no phone
-state, no contacts, no storage.
+No contacts, no storage, no microphone/camera/SMS permissions for
+Sovereign itself.
 
 ## Install
 
@@ -114,6 +154,8 @@ gradle assembleDebug
 CI (GitHub Actions) builds `app-debug` on every push to `main`.
 
 ## Version
+
+v1.1 — drop-down categories, rescan, category toggles, trust-an-app, tower tracking (log-only).
 
 v1.0 — first public release.
 
