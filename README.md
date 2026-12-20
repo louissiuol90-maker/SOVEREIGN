@@ -1,0 +1,122 @@
+# Sovereign
+
+**Is something watching your phone? Sovereign checks the physical tip-offs — and shows its working.**
+
+Sovereign is a small, honest Android audit app. One tap runs a checklist of
+compromise signs that Android actually lets an ordinary app read, then returns
+a **probability indicator (0–100%)** with a traceable findings list: every
+point maps to a real check result shown on screen.
+
+It is **not** proof of interception, and it will never pretend to be. Where
+Android blocks a check, Sovereign says "couldn't read", scores it 0, and
+lists it as unknown instead of inventing a value.
+
+## Privacy — the whole point
+
+- **All checks run on-device. No data leaves your phone.**
+- No accounts, no analytics, no ads, no trackers, no network calls.
+- Sovereign does not read your messages, calls, photos, audio, or traffic.
+  It asks Android *about* other apps (installer, permissions, special-access
+  grants) — it never reads their content.
+- Open source, so you can verify every claim above.
+
+## What it checks
+
+1. **Sideloaded / unknown-source apps** — non-system apps installed outside a
+   recognised app store (installer unknown counts), named.
+2. **Dangerous permissions** — non-system apps granted microphone, camera,
+   precise location, read/receive SMS, or call log. Sideloaded apps holding
+   mic/camera/SMS are flagged extra heavily: that's the classic
+   interception profile.
+3. **Accessibility services** — non-system services flagged heavily;
+   accessibility can read screen content and inject taps.
+4. **Device admin apps** — non-system admins flagged; they can enforce
+   policy and resist uninstall.
+5. **Draw over other apps** — overlay grants for non-system apps
+   (fake login screens, tapjacking).
+6. **Active VPN** — flagged with a note that a VPN you chose is protection;
+   one you didn't install can route all traffic elsewhere.
+7. **Private DNS** — a set private-DNS hostname is flagged (legitimate if
+   you set it; otherwise it can redirect lookups).
+8. **Security patch age** — scored if the patch is over 6 months old, more
+   if over 12.
+9. **Install unknown apps** — non-system apps allowed to install other apps.
+10. **Microphone/camera access allowed** — via AppOps. This means access is
+    *permitted*, not recently used. Recent-use history is restricted by
+    Android to system apps, so Sovereign lists it as "couldn't read" and
+    points you to Settings → Privacy → Privacy dashboard.
+11. **Battery** — level, temperature, charging state. Heat while idle is a
+    weak signal only, and scored that way.
+12. **Current network** — transport (Wi-Fi/mobile/VPN), operator and roaming
+    where readable without dangerous permissions. Informational, scored 0.
+
+## Scoring
+
+Transparent weighted sum, capped at 100. Bands: **0–19 Low · 20–49 Medium ·
+50+ High.**
+
+| Signal | Points |
+|---|---|
+| Non-system accessibility service | 20 each, cap 40 |
+| Non-system device admin | 15 each, cap 30 |
+| Sideloaded app with mic/camera/SMS | 8 each, cap 24 |
+| Sideloaded app (any) | 3 each, cap 12 |
+| Draw-over-apps grant (non-system) | 4 each, cap 12 |
+| Install-unknown-apps grant (non-system) | 5 each, cap 15 |
+| Active VPN | 8 |
+| Private DNS hostname set | 6 |
+| Security patch >12 months / >6 months | 15 / 8 |
+| Dangerous-permission holders | 1 per 5 apps, cap 5 |
+| Battery ≥40 °C / ≥35 °C | 5 / 2 |
+
+Checks Android blocks score 0 and appear under **Couldn't read**.
+
+## Honest limits
+
+- No ordinary Android app can see other apps' traffic, process memory,
+  packet interception, or AppOps usage history. Sovereign doesn't claim to.
+- A low score is **not proof of safety**; a high score is **not proof of
+  interception**. It's an indicator to investigate, with reasons attached.
+- Many flags have legitimate explanations (chat-head overlays, a VPN you
+  chose, a work device admin). Sovereign says so in each finding.
+
+## Permissions
+
+- `QUERY_ALL_PACKAGES` — **essential to the core function.** Sovereign's
+  whole job is auditing installed apps: who installed them, what dangerous
+  permissions they hold, and what special access they've been granted.
+  Android 11+ package-visibility rules would otherwise hide most apps from
+  that audit, making the check meaningless. The list is processed only
+  on-device and never transmitted. This justification is also stated in
+  the app itself.
+- `ACCESS_NETWORK_STATE` — normal permission, to read current transport,
+  VPN and private-DNS state. Sovereign does not inspect traffic.
+
+No dangerous (runtime) permissions are requested. No location, no phone
+state, no contacts, no storage.
+
+## Install
+
+Download the APK from the [latest release](../../releases) and install it
+(you may need to allow installs from your browser/files app). Sovereign is
+a separate package (`com.arlo.sovereign`) and installs alongside other apps
+without replacing anything.
+
+## Build
+
+Kotlin, single activity, minSdk 26, target/compileSdk 35, AGP 8.5.2,
+Kotlin 2.0.20, JDK 17, Gradle 8.7.
+
+```sh
+gradle assembleDebug
+```
+
+CI (GitHub Actions) builds `app-debug` on every push to `main`.
+
+## Version
+
+v1.0 — first public release.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).
