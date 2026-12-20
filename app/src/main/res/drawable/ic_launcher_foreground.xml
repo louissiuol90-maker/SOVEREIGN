@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sovereign shield -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,18 L82,28 L82,52 C82,70 70,83 54,90 C38,83 26,70 26,52 L26,28 Z" />
+    <path
+        android:fillColor="#00695C"
+        android:pathData="M54,25 L75,32.5 L75,52 C75,66 66.5,77 54,82.5 C41.5,77 33,66 33,52 L33,32.5 Z" />
+    <!-- Check mark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M43,54 L51,62 L66,44 L61,40 L51,53 L47.5,49.5 Z" />
+</vector>
