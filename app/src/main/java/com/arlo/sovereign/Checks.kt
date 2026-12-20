@@ -22,11 +22,31 @@ import kotlin.math.min
 
 enum class Severity { RED, WARN, OK, UNKNOWN }
 
+/** Check categories: each is a collapsible card in the UI and can be
+ *  toggled off in Settings. Disabled categories are skipped and
+ *  excluded from the score. */
+enum class Category(val label: String) {
+    SIDELOADED("Sideloaded apps"),
+    PERMISSIONS("Permissions"),
+    ACCESSIBILITY("Accessibility"),
+    DEVICE_ADMIN("Device admins"),
+    OVERLAY("Overlays"),
+    INSTALL_UNKNOWN("Install unknown apps"),
+    VPN_DNS("VPN & DNS"),
+    PATCH("Security patch"),
+    BATTERY("Battery"),
+    NETWORK("Network & tower"),
+    UNKNOWN("Couldn't read")
+}
+
 data class Finding(
     val severity: Severity,
     val title: String,
     val detail: String,
-    val points: Int
+    val points: Int,
+    var category: Category = Category.UNKNOWN,
+    /** Set for app-specific findings the user can mark trusted. */
+    val packageName: String? = null
 )
 
 data class Report(val score: Int, val band: String, val findings: List<Finding>)
@@ -62,7 +82,12 @@ object Checks {
         "com.bbk.appstore"                     // vivo
     )
 
-    fun run(ctx: Context): Report {
+    fun run(
+        ctx: Context,
+        disabled: Set<Category> = emptySet(),
+        trusted: Set<String> = emptySet()
+    ): Report {
+        fun on(c: Category) = c !in disabled
         val findings = mutableListOf<Finding>()
         val pm = ctx.packageManager
 
@@ -102,7 +127,9 @@ object Checks {
 
         // Exclude Sovereign itself from app-based flags.
         val others = packages.filter { it.packageName != ctx.packageName }
-        val nonSystem = others.filter { !isSystem(it.applicationInfo) }
+        val nonSystem = others.filter {
+            !isSystem(it.applicationInfo) && it.packageName !in trusted
+        }
 
         fun installerOf(info: PackageInfo): String? = try {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -124,25 +151,30 @@ object Checks {
                     sideloaded += info
                 }
             }
-            if (sideloaded.isEmpty()) {
+            if (!on(Category.SIDELOADED)) {
+                // Category off: no findings, no points.
+            } else if (sideloaded.isEmpty()) {
                 findings += Finding(
                     Severity.OK, "Sideloaded apps",
                     "No non-system apps installed outside a recognised app store " +
                         "were found (${nonSystem.size} non-system apps checked).", 0
                 )
             } else {
-                val pts = min(12, sideloaded.size * 3)
-                val names = sideloaded.take(12)
-                    .joinToString(", ") { label(it) }
-                val extra = if (sideloaded.size > 12)
-                    " and ${sideloaded.size - 12} more" else ""
-                findings += Finding(
-                    Severity.WARN, "Sideloaded apps (${sideloaded.size})",
-                    "Installed outside a recognised app store (or installer unknown): " +
-                        "$names$extra. Sideloading is not proof of harm — " +
-                        "Sovereign and TASMAN themselves are sideloaded — " +
-                        "but unknown-source apps bypass store vetting. +$pts", pts
-                )
+                var remaining = 12
+                for (info in sideloaded) {
+                    val pts = min(3, remaining); remaining -= pts
+                    findings += Finding(
+                        Severity.WARN, "Sideloaded: ${label(info)}",
+                        "Package ${info.packageName}, installed outside a " +
+                            "recognised app store (or installer unknown). " +
+                            "Sideloading is not proof of harm — Sovereign " +
+                            "itself is sideloaded — but unknown-source apps " +
+                            "bypass store vetting. Tap Trust if this is " +
+                            "yours and you vouch for it." +
+                            if (pts > 0) " +$pts" else " (cap reached, +0)",
+                        pts, Category.SIDELOADED, info.packageName
+                    )
+                }
             }
         } catch (e: Exception) {
             findings += unknown("Sideloaded apps", e)
@@ -158,6 +190,7 @@ object Checks {
             Manifest.permission.READ_CALL_LOG to "Call log"
         )
         try {
+          if (on(Category.PERMISSIONS)) {
             val holdersAny = mutableSetOf<String>()
             val lines = mutableListOf<String>()
             for ((perm, name) in dangerous) {
@@ -198,16 +231,21 @@ object Checks {
                         (flags[i] and PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
                 }
             }
-            if (risky.isNotEmpty()) {
-                val rpts = min(24, risky.size * 8)
+            var riskyRemaining = 24
+            for (info in risky) {
+                val rpts = min(8, riskyRemaining); riskyRemaining -= rpts
                 findings += Finding(
                     Severity.RED,
-                    "Sideloaded apps with mic/camera/SMS (${risky.size})",
-                    risky.take(10).joinToString(", ") { label(it) } +
-                        ". Unknown-source apps holding microphone, camera or SMS " +
-                        "access are the classic interception profile. +$rpts", rpts
+                    "Sideloaded with mic/camera/SMS: ${label(info)}",
+                    "Package ${info.packageName}. Unknown-source apps " +
+                        "holding microphone, camera or SMS access are the " +
+                        "classic interception profile. Tap Trust only if " +
+                        "you installed it deliberately and vouch for it." +
+                        if (rpts > 0) " +$rpts" else " (cap reached, +0)",
+                    rpts, Category.PERMISSIONS, info.packageName
                 )
             }
+          }
         } catch (e: Exception) {
             findings += unknown("Dangerous permissions", e)
         }
@@ -222,10 +260,12 @@ object Checks {
             val nonSys = services.filter { entry ->
                 val pkg = ComponentName.unflattenFromString(entry)?.packageName
                     ?: entry.substringBefore('/')
+                if (pkg in trusted) return@filter false
                 val info = packages.firstOrNull { it.packageName == pkg }
                 info == null || !isSystem(info.applicationInfo)
             }
             when {
+                !on(Category.ACCESSIBILITY) -> Unit
                 services.isEmpty() -> findings += Finding(
                     Severity.OK, "Accessibility services",
                     "None enabled. Good — accessibility can read screen content " +
@@ -237,16 +277,22 @@ object Checks {
                         services.joinToString(", "), 0
                 )
                 else -> {
-                    val pts = min(40, nonSys.size * 20)
-                    findings += Finding(
-                        Severity.RED,
-                        "Non-system accessibility services (${nonSys.size})",
-                        nonSys.joinToString(", ") +
-                            ". Accessibility services can read everything on screen, " +
-                            "including messages and passwords as you type. " +
-                            "Only keep ones you deliberately installed and trust. +$pts",
-                        pts
-                    )
+                    var remaining = 40
+                    for (entry in nonSys) {
+                        val pkg = ComponentName.unflattenFromString(entry)
+                            ?.packageName ?: entry.substringBefore('/')
+                        val pts = min(20, remaining); remaining -= pts
+                        findings += Finding(
+                            Severity.RED,
+                            "Accessibility service: $pkg",
+                            "$entry. Accessibility services can read " +
+                                "everything on screen, including messages " +
+                                "and passwords as you type. Only keep ones " +
+                                "you deliberately installed and trust." +
+                                if (pts > 0) " +$pts" else " (cap reached, +0)",
+                            pts, Category.ACCESSIBILITY, pkg
+                        )
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -259,10 +305,12 @@ object Checks {
                 as DevicePolicyManager
             val admins = dpm.activeAdmins ?: emptyList()
             val nonSys = admins.filter { comp ->
+                if (comp.packageName in trusted) return@filter false
                 val info = packages.firstOrNull { it.packageName == comp.packageName }
                 info == null || !isSystem(info.applicationInfo)
             }
             when {
+                !on(Category.DEVICE_ADMIN) -> Unit
                 admins.isEmpty() -> findings += Finding(
                     Severity.OK, "Device admin apps", "None active.", 0
                 )
@@ -271,15 +319,20 @@ object Checks {
                     "Only system device admins active.", 0
                 )
                 else -> {
-                    val pts = min(30, nonSys.size * 15)
-                    findings += Finding(
-                        Severity.RED,
-                        "Non-system device admins (${nonSys.size})",
-                        nonSys.joinToString(", ") { it.packageName } +
-                            ". Device admins can enforce policy and resist uninstall. " +
-                            "Legitimate for work phones; a red flag if you don't " +
-                            "recognise them. +$pts", pts
-                    )
+                    var remaining = 30
+                    for (comp in nonSys) {
+                        val pts = min(15, remaining); remaining -= pts
+                        findings += Finding(
+                            Severity.RED,
+                            "Device admin: ${comp.packageName}",
+                            "${comp.flattenToShortString()}. Device admins " +
+                                "can enforce policy and resist uninstall. " +
+                                "Legitimate for work phones; a red flag if " +
+                                "you don't recognise it." +
+                                if (pts > 0) " +$pts" else " (cap reached, +0)",
+                            pts, Category.DEVICE_ADMIN, comp.packageName
+                        )
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -315,7 +368,9 @@ object Checks {
                     false -> false
                 }
             }
-            if (holders.isEmpty()) {
+            if (!on(Category.OVERLAY)) {
+                // off
+            } else if (holders.isEmpty()) {
                 findings += Finding(
                     Severity.OK, "Draw over other apps",
                     "No non-system apps hold overlay permission" +
@@ -323,14 +378,19 @@ object Checks {
                     0
                 )
             } else {
-                val pts = min(12, holders.size * 4)
-                findings += Finding(
-                    Severity.WARN,
-                    "Draw over other apps (${holders.size})",
-                    holders.take(10).joinToString(", ") { label(it) } +
-                        ". Overlays can fake login screens and tapjack. " +
-                        "Chat heads and floating bars are legitimate uses. +$pts", pts
-                )
+                var remaining = 12
+                for (info in holders) {
+                    val pts = min(4, remaining); remaining -= pts
+                    findings += Finding(
+                        Severity.WARN, "Overlay: ${label(info)}",
+                        "Package ${info.packageName} can draw over other " +
+                            "apps. Overlays can fake login screens and " +
+                            "tapjack. Chat heads and floating bars are " +
+                            "legitimate uses." +
+                            if (pts > 0) " +$pts" else " (cap reached, +0)",
+                        pts, Category.OVERLAY, info.packageName
+                    )
+                }
             }
         } catch (e: Exception) {
             findings += unknown("Draw over other apps", e)
@@ -343,20 +403,26 @@ object Checks {
                 // op string itself is stable public behaviour.
                 opAllowed("android:request_install_packages", it) == true
             }
-            if (holders.isEmpty()) {
+            if (!on(Category.INSTALL_UNKNOWN)) {
+                // off
+            } else if (holders.isEmpty()) {
                 findings += Finding(
                     Severity.OK, "Install unknown apps",
                     "No non-system apps may install other apps.", 0
                 )
             } else {
-                val pts = min(15, holders.size * 5)
-                findings += Finding(
-                    Severity.WARN,
-                    "Install unknown apps (${holders.size})",
-                    holders.take(10).joinToString(", ") { label(it) } +
-                        ". Browsers and file managers legitimately hold this; " +
-                        "anything else is worth questioning. +$pts", pts
-                )
+                var remaining = 15
+                for (info in holders) {
+                    val pts = min(5, remaining); remaining -= pts
+                    findings += Finding(
+                        Severity.WARN, "Can install apps: ${label(info)}",
+                        "Package ${info.packageName} may install other " +
+                            "apps. Browsers and file managers legitimately " +
+                            "hold this; anything else is worth questioning." +
+                            if (pts > 0) " +$pts" else " (cap reached, +0)",
+                        pts, Category.INSTALL_UNKNOWN, info.packageName
+                    )
+                }
             }
         } catch (e: Exception) {
             findings += unknown("Install unknown apps", e)
@@ -364,6 +430,7 @@ object Checks {
 
         // 10. Mic/camera op allowed; recent-use history is restricted.
         try {
+          if (on(Category.PERMISSIONS)) {
             val mic = nonSystem.count {
                 opAllowed(AppOpsManager.OPSTR_RECORD_AUDIO, it) == true
             }
@@ -384,6 +451,7 @@ object Checks {
                     "Privacy dashboard to see recent mic/camera/location use. " +
                     "Scored 0.", 0
             )
+          }
         } catch (e: Exception) {
             findings += unknown("Microphone / camera access", e)
         }
@@ -403,7 +471,9 @@ object Checks {
             } catch (e: Exception) {
                 findings += unknown("Active VPN", e)
             }
-            if (vpn) {
+            if (!on(Category.VPN_DNS)) {
+                // off
+            } else if (vpn) {
                 findings += Finding(
                     Severity.WARN, "Active VPN",
                     "A VPN is active. A VPN you chose is protection; a VPN you " +
@@ -437,7 +507,7 @@ object Checks {
             } catch (e: Exception) {
                 // Operator/roaming unreadable without extra permission: omit.
             }
-            findings += Finding(
+            if (on(Category.NETWORK)) findings += Finding(
                 Severity.OK, "Current network",
                 "Transport: $transport$operator$roaming. Informational only, " +
                     "scored 0. Sovereign does not inspect traffic.", 0
@@ -450,7 +520,9 @@ object Checks {
                 } else {
                     null
                 }
-                if (dnsName.isNullOrBlank()) {
+                if (!on(Category.VPN_DNS)) {
+                    // off
+                } else if (dnsName.isNullOrBlank()) {
                     findings += Finding(
                         Severity.OK, "Private DNS",
                         "No private DNS hostname set on the active network " +
@@ -487,6 +559,7 @@ object Checks {
                     (24L * 60 * 60 * 1000)).toInt()
                 val ageMonths = ageDays / 30
                 when {
+                    !on(Category.PATCH) -> Unit
                     ageDays > 365 -> findings += Finding(
                         Severity.RED, "Security patch level",
                         "Patch dated $patch — over 12 months old " +
@@ -513,7 +586,9 @@ object Checks {
             val intent = ctx.registerReceiver(
                 null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)
             )
-            if (intent == null) {
+            if (!on(Category.BATTERY)) {
+                // off
+            } else if (intent == null) {
                 findings += Finding(
                     Severity.UNKNOWN, "Battery",
                     "Couldn't read battery state. Scored 0.", 0
@@ -568,6 +643,25 @@ object Checks {
                 "is not proof of safety. Scored 0.", 0
         )
 
+        for (f in findings) {
+            if (f.packageName != null) continue
+            f.category = when {
+                f.title.startsWith("Sideloaded") -> Category.SIDELOADED
+                f.title.startsWith("Dangerous permissions") ||
+                    f.title.startsWith("Microphone") -> Category.PERMISSIONS
+                f.title.startsWith("Accessibility") -> Category.ACCESSIBILITY
+                f.title.startsWith("Device admin") -> Category.DEVICE_ADMIN
+                f.title.startsWith("Draw over") -> Category.OVERLAY
+                f.title.startsWith("Install unknown") ->
+                    Category.INSTALL_UNKNOWN
+                f.title.startsWith("Active VPN") ||
+                    f.title.startsWith("Private DNS") -> Category.VPN_DNS
+                f.title.startsWith("Security patch") -> Category.PATCH
+                f.title.startsWith("Battery") -> Category.BATTERY
+                f.title.startsWith("Current network") -> Category.NETWORK
+                else -> Category.UNKNOWN
+            }
+        }
         val score = min(100, findings.sumOf { it.points })
         val band = when {
             score >= 50 -> "High"
@@ -598,6 +692,12 @@ object Checks {
             "• Dangerous-permission holders: 1 per 5 apps (cap 5)\n" +
             "• Battery ≥40°C: 5 · ≥35°C: 2 (weak signal)\n" +
             "Bands: 0–19 Low · 20–49 Medium · 50+ High.\n" +
+            "Categories toggled off in Settings are skipped and score 0. " +
+            "Apps you mark Trusted are excluded from scoring (un-trust " +
+            "them in Settings). Per-app points stop at each cap; trusting " +
+            "an app lets the next flagged app take its points on rescan. " +
+            "Tower tracking is log-only and never adds points. " +
+            "No sensitivity multiplier: weights above are the whole story. " +
             "This is a probability indicator of compromise signs, " +
             "not proof of interception. Checks Android blocks score 0 " +
             "and are listed under Couldn't read."
