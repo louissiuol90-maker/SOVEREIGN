@@ -18,7 +18,11 @@
          tracking on. Android requires READ_PHONE_STATE +
          ACCESS_FINE_LOCATION to read serving-cell info
          (TelephonyManager.allCellInfo). Log stays on-device,
-         log-only, never scored. See README. -->
+         feeds Stingray watch's separate score. See README. -->
+    <!-- Stingray watch high-alert notification ONLY, requested at
+         runtime only when the user turns "Alert me on High" on. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
