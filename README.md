@@ -82,8 +82,58 @@ sheet.
 
 **Honest limit:** Android exposes no tower credentials or authentication
 result to ordinary apps. The log shows *that* your serving cell changed —
-it cannot prove a tower is genuine or fake. Tower tracking is
-**log-only and never adds score points.**
+it cannot prove a tower is genuine or fake. The log itself is log-only;
+since v1.2 the same polls also feed Stingray watch (below), a separate
+score.
+
+## Stingray watch (v1.2)
+
+A **separate** probability indicator for fake-base-station (IMSI catcher)
+tip-offs, in its own card under the main score. It runs off tower
+tracking polls (10 s, foreground only) and scores only on-device cell
+data — **no network lookups**. With tracking off or permissions denied
+it shows "—", not 0.
+
+Each poll reads the extended serving-cell snapshot Android exposes:
+cell ID (CI/NCI), TAC/LAC, PCI, channel (EARFCN/NRARFCN/ARFCN/UARFCN),
+MCC/MNC, operator, network type/generation, signal dBm, LTE timing
+advance, roaming, plus neighbouring cells (ID/PCI/signal) where the
+device reports them. Unknown fields show "—", never invented values.
+
+**Baseline learning:** seen cells are stored locally with first/last
+seen, poll count, days seen and signal range. A cell seen on 3+
+separate days — or one you mark **Trust cell** — counts as known.
+Trust / Forget per cell and Clear baseline are in the Stingray watch
+card. Unknown-cell scoring only starts once the baseline has 5+ known
+cells; before that the card says "baseline still learning" and scores
+that rule 0.
+
+| Stingray signal | Points |
+|---|---|
+| Operator mismatch (serving MCC/MNC ≠ SIM, not roaming) | 30 |
+| Downgrade to 2G / 3G (baseline or last-24h log shows 4G/5G) | 25 / 15 |
+| Unknown cell (+10 more if tracking area also unknown) | 15 (+10) |
+| Very strong signal (≥ −60 dBm) from unknown cell | 15 |
+| Signal >20 dB above a known cell's recorded max | 10 |
+| Rapid ping-ponging (4+ serving changes / 10 min) | 15 |
+| Short-lived unknown cell (<3 min, last hour, back to known) | 15 |
+| Lonely cell — no neighbours (only if device reports neighbours at all) | 10 |
+| Timing-advance / signal mismatch (weak indicator) | 5 |
+
+Capped at 100. Bands: **0–19 Low · 20–49 Medium · 50+ High.** Optional
+"Alert me on High" posts a local notification (max once per 30 min);
+notification permission is requested only if you turn it on.
+
+**Honest limits:** Android exposes no encryption/cipher status, no
+tower credentials and no baseband logs to ordinary apps. A well-mimicked
+LTE stingray may show nothing at all, and every rule above has innocent
+explanations (dead spots, rural coverage, dual SIM, standing next to a
+tower). Indicator, not proof.
+
+*Future idea, not in v1.2:* optional, opt-in checking of cell IDs
+against a public tower database (e.g. OpenCellID). That would mean
+network lookups, so it would be off by default and clearly labelled —
+the no-network promise stands until then.
 
 ## Scoring
 
@@ -126,7 +176,10 @@ Checks Android blocks score 0 and appear under **Couldn't read**.
   the app itself.
 - `ACCESS_NETWORK_STATE` — normal permission, to read current transport,
   VPN and private-DNS state. Sovereign does not inspect traffic.
-- `READ_PHONE_STATE` + `ACCESS_FINE_LOCATION` — **tower tracking only**,
+- `POST_NOTIFICATIONS` — **Stingray watch High alert only**, requested
+  at runtime only when you turn "Alert me on High" on.
+- `READ_PHONE_STATE` + `ACCESS_FINE_LOCATION` — **tower tracking /
+  Stingray watch only**,
   requested at runtime only when you turn tracking on. Android requires
   both to read serving-cell info (`TelephonyManager.allCellInfo`).
   Sovereign does not use location for anything else and never transmits
@@ -154,6 +207,8 @@ gradle assembleDebug
 CI (GitHub Actions) builds `app-debug` on every push to `main`.
 
 ## Version
+
+v1.2 — Stingray watch: separate fake-base-station indicator, baseline learning, trust/forget cells, High alert.
 
 v1.1 — drop-down categories, rescan, category toggles, trust-an-app, tower tracking (log-only).
 
