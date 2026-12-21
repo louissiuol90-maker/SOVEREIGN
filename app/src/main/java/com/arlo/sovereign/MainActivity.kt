@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -385,14 +386,59 @@ class MainActivity : Activity() {
                         .apply { setPadding(0, dp(3), 0, 0) })
                     val pkg = finding.packageName
                     if (pkg != null) {
-                        body.addView(smallButton("Trust this app") {
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                        }
+                        row.addView(smallButton("Trust this app") {
                             setTrusted(pkg, true)
                             renderSettings()
                             runCheck()
                         })
+                        if (finding.uninstallable) {
+                            row.addView(smallButton("Uninstall") {
+                                requestUninstall(pkg)
+                            }.apply {
+                                background = cardBg(red)
+                            })
+                        }
+                        body.addView(row)
                     }
                 }
             })
+        }
+    }
+
+    /** Ask Android to uninstall a sideloaded app. Android shows its
+     *  own confirmation; Sovereign cannot delete silently. */
+    private fun requestUninstall(pkg: String) {
+        try {
+            val intent = Intent(
+                Intent.ACTION_DELETE, Uri.parse("package:$pkg")
+            ).putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_UNINSTALL)
+        } catch (e: Exception) {
+            // Fall back to the app's system settings page.
+            try {
+                startActivity(Intent(
+                    android.provider.Settings
+                        .ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$pkg")
+                ))
+            } catch (e2: Exception) { /* nothing else to offer */ }
+        }
+    }
+
+    @Deprecated("framework Activity result")
+    override fun onActivityResult(
+        requestCode: Int, resultCode: Int, data: Intent?
+    ) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_UNINSTALL) {
+            // Rescan either way: gone, cancelled, or failed.
+            renderSettings()
+            runCheck()
         }
     }
 
@@ -880,5 +926,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_TOWER = 42
         private const val REQ_NOTIFY = 43
+        private const val REQ_UNINSTALL = 44
     }
 }
