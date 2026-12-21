@@ -14,6 +14,11 @@
          read traffic, messages, calls, photos or audio. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Lets the Uninstall button on sideloaded-app findings ask
+         Android to uninstall that app. Android always shows its own
+         confirmation first; nothing is deleted silently. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <!-- Tower tracking ONLY, requested at runtime when the user turns
          tracking on. Android requires READ_PHONE_STATE +
          ACCESS_FINE_LOCATION to read serving-cell info
