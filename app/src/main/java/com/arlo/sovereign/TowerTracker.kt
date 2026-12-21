@@ -25,7 +25,7 @@ import java.util.Locale
  * Honest limit: Android exposes no tower credentials or authentication
  * result to ordinary apps, so this log can show that the serving cell
  * changed — it cannot prove a tower is genuine or fake. Tower entries
- * never add score points.
+ * feed Stingray watch's separate score.
  */
 object TowerTracker {
 
@@ -191,6 +191,8 @@ object TowerTracker {
         }
     }
 
+    fun networkTypeLabel(type: Int): String = networkTypeName(type)
+
     private fun networkTypeName(type: Int): String = when (type) {
         TelephonyManager.NETWORK_TYPE_GPRS -> "GPRS (2G)"
         TelephonyManager.NETWORK_TYPE_EDGE -> "EDGE (2G)"
@@ -217,7 +219,8 @@ object TowerTracker {
     }
 
     const val HONESTY_TEXT: String =
-        "Tower tracking is log-only and never adds score points. " +
+        "Tower tracking feeds Stingray watch (separate score); " +
+            "the tower log itself is log-only. " +
             "Android exposes no tower credentials to ordinary apps, so " +
             "this log shows when your serving cell changes — it cannot " +
             "prove a tower is genuine or fake. Polls every 10 seconds " +

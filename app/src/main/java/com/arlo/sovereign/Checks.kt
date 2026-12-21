@@ -696,7 +696,8 @@ object Checks {
             "Apps you mark Trusted are excluded from scoring (un-trust " +
             "them in Settings). Per-app points stop at each cap; trusting " +
             "an app lets the next flagged app take its points on rescan. " +
-            "Tower tracking is log-only and never adds points. " +
+            "Tower tracking feeds Stingray watch, a separate score " +
+            "with its own weights (see Stingray watch card). " +
             "No sensitivity multiplier: weights above are the whole story. " +
             "This is a probability indicator of compromise signs, " +
             "not proof of interception. Checks Android blocks score 0 " +

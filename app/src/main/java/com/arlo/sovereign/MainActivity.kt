@@ -2,12 +2,16 @@ package com.arlo.sovereign
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Notification
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +37,9 @@ class MainActivity : Activity() {
     private lateinit var findingsBox: LinearLayout
     private lateinit var settingsBox: LinearLayout
     private lateinit var towerBox: LinearLayout
+    private lateinit var stingrayBox: LinearLayout
+    private var lastCell: StingrayWatch.Cell? = null
+    private var lastStingray: StingrayWatch.Result? = null
     private lateinit var runButton: Button
 
     private val expanded = mutableMapOf<String, Boolean>()
@@ -243,6 +250,11 @@ class MainActivity : Activity() {
         })
         root.addView(scoreCard)
 
+        stingrayBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        root.addView(stingrayBox)
+
         findingsBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -262,6 +274,7 @@ class MainActivity : Activity() {
             "scoring", "How scoring works", null, "", false
         ) { body ->
             body.addView(label(Checks.SCORING_TEXT, 13f, muted))
+            body.addView(label(StingrayWatch.SCORING_TEXT, 13f, muted).apply { setPadding(0, dp(12), 0, 0) })
         })
 
         setContentView(ScrollView(this).apply {
@@ -269,6 +282,7 @@ class MainActivity : Activity() {
             addView(root)
         })
 
+        renderStingray()
         renderTower()
         renderSettings()
         runCheck()
@@ -477,11 +491,18 @@ class MainActivity : Activity() {
                 val appended = TowerTracker.appendIfChanged(
                     applicationContext, snap
                 )
+                val cell = StingrayWatch.snapshot(applicationContext)
+                StingrayWatch.recordPoll(applicationContext, cell)
+                val sting = StingrayWatch.evaluate(applicationContext, cell)
                 runOnUiThread {
                     towerStatus = "Tracking… current: ${snap.operator} " +
                         "${snap.networkType}, cell ${snap.cellId}, " +
                         "${snap.signalDbm} dBm" +
                         if (snap.roaming) ", ROAMING" else ""
+                    lastCell = cell
+                    lastStingray = sting
+                    renderStingray()
+                    maybeAlertHigh(sting)
                     if (appended) renderTower() else updateTowerStatus()
                 }
             } catch (e: SecurityException) {
@@ -526,6 +547,7 @@ class MainActivity : Activity() {
         prefs.edit().putBoolean("tower_tracking", false).apply()
         handler.removeCallbacks(towerPoll)
         towerStatus = "Tracking off."
+        renderStingray()
         renderTower()
     }
 
@@ -535,6 +557,7 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFY) { renderStingray(); return }
         if (requestCode != REQ_TOWER) return
         if (hasTowerPermissions()) {
             startTracking()
@@ -546,6 +569,207 @@ class MainActivity : Activity() {
                 "your mind."
             renderTower()
         }
+    }
+
+    // ---------- Stingray watch ----------
+    private fun renderStingray() {
+        stingrayBox.removeAllViews()
+        val result = lastStingray
+        val cell = lastCell
+        val active = trackingOn() && result != null && cell != null
+        val summary = if (active) "${result!!.score}% · ${result.band}" else "—"
+        val dot = when {
+            !active -> grey
+            result!!.band == "High" -> red
+            result.band == "Medium" -> orange
+            else -> accent
+        }
+        stingrayBox.addView(collapsible(
+            "stingray", "Stingray watch", dot, summary,
+            active && result!!.band != "Low"
+        ) { body ->
+            body.addView(label(StingrayWatch.HONESTY_TEXT, 13f, muted)
+                .apply { setPadding(0, dp(4), 0, dp(6)) })
+            if (!active) {
+                body.addView(label(
+                    "Score: — (not 0). Stingray watch runs off tower " +
+                        "tracking: turn tracking on in the Tower tracking " +
+                        "card below and grant Phone + Location when asked. " +
+                        "It polls every 10 seconds while Sovereign is open " +
+                        "and builds a baseline of your normal cells.",
+                    13f, textCol
+                ))
+            } else {
+                val r = result!!
+                val c = cell!!
+                body.addView(label(
+                    "${r.score}% — ${r.band} (separate from compromise score)",
+                    20f, dot, bold = true
+                ).apply { setPadding(0, dp(4), 0, dp(4)) })
+                val bar = ProgressBar(
+                    this, null, android.R.attr.progressBarStyleHorizontal
+                ).apply {
+                    max = 100; progress = r.score
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(12)
+                    )
+                    progressDrawable?.setTint(dot)
+                }
+                body.addView(bar)
+                body.addView(label("Current cell: ${c.summary()}", 13f, textCol)
+                    .apply { setPadding(0, dp(8), 0, 0) })
+                if (c.neighbours.isNotEmpty()) {
+                    body.addView(label(
+                        "Neighbours: " + c.neighbours.joinToString("; ") {
+                            "cell ${it.id} PCI ${it.pci ?: "—"} ${it.dbm ?: "—"} dBm"
+                        }, 12f, muted
+                    ).apply { setPadding(0, dp(4), 0, 0) })
+                }
+                body.addView(label(
+                    "Baseline: ${r.baselineKnown} known cell(s), " +
+                        "${r.baselineSeen} seen" +
+                        if (r.learning) " — still learning (5+ known needed " +
+                            "before unknown cells score)" else "",
+                    13f, muted
+                ).apply { setPadding(0, dp(6), 0, 0) })
+                for (f in r.findings) {
+                    body.addView(label(
+                        f.title + if (f.points > 0) "  (+${f.points})" else "",
+                        15f, textCol, bold = true
+                    ).apply { setPadding(0, dp(10), 0, 0) })
+                    body.addView(label(f.detail, 13f, muted)
+                        .apply { setPadding(0, dp(3), 0, 0) })
+                }
+            }
+
+            // Alert toggle
+            val alertRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(14), 0, dp(4))
+            }
+            alertRow.addView(label("Alert me on High", 15f, textCol).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+            })
+            alertRow.addView(Switch(this).apply {
+                isChecked = prefs.getBoolean("stingray_alert", false)
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.edit().putBoolean("stingray_alert", checked).apply()
+                    if (checked && Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestPermissions(
+                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                            REQ_NOTIFY
+                        )
+                    }
+                }
+            })
+            body.addView(alertRow)
+            body.addView(label(
+                "Local notification if Stingray watch hits High while " +
+                    "tracking (max once per 30 min). Notification permission " +
+                    "asked only when you turn this on.",
+                12f, muted
+            ))
+
+            // Baseline management
+            val baseline = StingrayWatch.loadBaseline(applicationContext)
+                .values.sortedWith(
+                    compareByDescending<StingrayWatch.BaselineEntry> { it.known }
+                        .thenByDescending { it.lastSeen }
+                )
+            body.addView(label(
+                "Known / seen cells", 16f, textCol, bold = true
+            ).apply { setPadding(0, dp(16), 0, dp(4)) })
+            if (baseline.isEmpty()) {
+                body.addView(label(
+                    "None yet — baseline builds while tower tracking is on.",
+                    13f, muted
+                ))
+            } else {
+                for (e in baseline.take(20)) {
+                    body.addView(label(
+                        "${e.key} · ${e.operatorName} · " +
+                            if (e.known) "KNOWN" else "seen" +
+                            " · ${e.days.size} day(s), ${e.pollCount} polls" +
+                            " · signal ${e.minDbm ?: "—"}…${e.maxDbm ?: "—"} dBm" +
+                            if (e.trusted) " · trusted" else "",
+                        12f, textCol
+                    ).apply { setPadding(0, dp(8), 0, 0) })
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                    }
+                    row.addView(smallButton(
+                        if (e.trusted) "Un-trust cell" else "Trust cell"
+                    ) {
+                        StingrayWatch.setCellTrusted(
+                            applicationContext, e.key, !e.trusted
+                        )
+                        lastCell?.let {
+                            lastStingray = StingrayWatch.evaluate(
+                                applicationContext, it
+                            )
+                        }
+                        renderStingray()
+                    })
+                    row.addView(smallButton("Forget cell") {
+                        StingrayWatch.forgetCell(applicationContext, e.key)
+                        renderStingray()
+                    })
+                    body.addView(row)
+                }
+                if (baseline.size > 20) {
+                    body.addView(label(
+                        "…and ${baseline.size - 20} more cells in baseline.",
+                        12f, muted
+                    ).apply { setPadding(0, dp(6), 0, 0) })
+                }
+                body.addView(smallButton("Clear baseline") {
+                    StingrayWatch.clearBaseline(applicationContext)
+                    renderStingray()
+                })
+            }
+            body.addView(label(
+                "Full tower log is in the Tower tracking card below.",
+                12f, muted
+            ).apply { setPadding(0, dp(10), 0, 0) })
+        })
+    }
+
+    private fun maybeAlertHigh(result: StingrayWatch.Result) {
+        if (result.band != "High") return
+        if (!prefs.getBoolean("stingray_alert", false)) return
+        val now = System.currentTimeMillis()
+        val last = prefs.getLong("stingray_last_alert", 0L)
+        if (now - last < 30 * 60_000L) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    "stingray", "Stingray watch alerts",
+                    NotificationManager.IMPORTANCE_HIGH
+                )
+            )
+            val notif = Notification.Builder(this, "stingray")
+                .setSmallIcon(android.R.drawable.stat_sys_warning)
+                .setContentTitle("Sovereign: Stingray watch HIGH (${result.score}%)")
+                .setContentText(
+                    "Fake-base-station tip-offs detected. Open Sovereign " +
+                        "to see which rules triggered. Indicator, not proof."
+                )
+                .setAutoCancel(true)
+                .build()
+            nm.notify(1001, notif)
+            prefs.edit().putLong("stingray_last_alert", now).apply()
+        } catch (e: Exception) { /* alert is best-effort */ }
     }
 
     private fun renderTower() {
@@ -655,5 +879,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_TOWER = 42
+        private const val REQ_NOTIFY = 43
     }
 }
