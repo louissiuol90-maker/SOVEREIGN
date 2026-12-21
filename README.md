@@ -213,6 +213,14 @@ gradle assembleDebug
 
 CI (GitHub Actions) builds `app-debug` on every push to `main`.
 
+## iOS (Apple) version
+
+Source is in [`ios/`](ios/README.md) — SwiftUI, same honest scoring,
+but iOS sandboxing blocks most deep checks (no listing other apps,
+permissions, accessibility or tower data). It checks jailbreak signs,
+VPN/proxy, iOS version, thermal state and network type instead.
+Building it needs a Mac + Xcode; see `ios/README.md`.
+
 ## Version
 
 v1.3 — Uninstall button on sideloaded-app findings (Trust stays).
