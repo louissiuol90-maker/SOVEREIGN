@@ -1,5 +1,5 @@
-> ## ⬇️ Download Sovereign v1.2 (latest)
-> **[Sovereign-v1.2.apk](https://github.com/louissiuol90-maker/SOVEREIGN/releases/download/v1.2/Sovereign-v1.2.apk)** — Stingray watch. This is the current version. Older versions are superseded.
+> ## ⬇️ Download Sovereign v1.3 (latest)
+> **[Sovereign-v1.3.apk](https://github.com/louissiuol90-maker/SOVEREIGN/releases/download/v1.3/Sovereign-v1.3.apk)** — Uninstall sideloaded apps straight from a finding. This is the current version. Older versions are superseded.
 
 # Sovereign
 
@@ -66,6 +66,10 @@ lists it as unknown instead of inventing a value.
   Off categories are skipped and excluded from the score, and shown as
   "off". Saved on-device.
 - **Trust an app** — app-specific findings have a "Trust this app" button.
+- **Uninstall a sideloaded app (v1.3)** — sideloaded-app findings also
+  have an "Uninstall" button beside Trust. It asks Android to uninstall
+  that app; Android always shows its own confirmation first, so nothing
+  is deleted silently. Sovereign rescans when you come back.
   Trusted apps are excluded from scoring and listed in Settings, where
   you can un-trust them. Per-app points stop at each category cap;
   trusting an app lets the next flagged app take its points on rescan.
@@ -210,6 +214,8 @@ gradle assembleDebug
 CI (GitHub Actions) builds `app-debug` on every push to `main`.
 
 ## Version
+
+v1.3 — Uninstall button on sideloaded-app findings (Trust stays).
 
 v1.2 — Stingray watch: separate fake-base-station indicator, baseline learning, trust/forget cells, High alert.
 
