@@ -46,7 +46,9 @@ data class Finding(
     val points: Int,
     var category: Category = Category.UNKNOWN,
     /** Set for app-specific findings the user can mark trusted. */
-    val packageName: String? = null
+    val packageName: String? = null,
+    /** True for sideloaded apps: UI also offers Uninstall. */
+    val uninstallable: Boolean = false
 )
 
 data class Report(val score: Int, val band: String, val findings: List<Finding>)
@@ -170,9 +172,9 @@ object Checks {
                             "Sideloading is not proof of harm — Sovereign " +
                             "itself is sideloaded — but unknown-source apps " +
                             "bypass store vetting. Tap Trust if this is " +
-                            "yours and you vouch for it." +
+                            "yours and you vouch for it, or Uninstall to remove it." +
                             if (pts > 0) " +$pts" else " (cap reached, +0)",
-                        pts, Category.SIDELOADED, info.packageName
+                        pts, Category.SIDELOADED, info.packageName, uninstallable = true
                     )
                 }
             }
@@ -240,9 +242,9 @@ object Checks {
                     "Package ${info.packageName}. Unknown-source apps " +
                         "holding microphone, camera or SMS access are the " +
                         "classic interception profile. Tap Trust only if " +
-                        "you installed it deliberately and vouch for it." +
+                        "you installed it deliberately and vouch for it, or Uninstall to remove it." +
                         if (rpts > 0) " +$rpts" else " (cap reached, +0)",
-                    rpts, Category.PERMISSIONS, info.packageName
+                    rpts, Category.PERMISSIONS, info.packageName, uninstallable = true
                 )
             }
           }
