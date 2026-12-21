@@ -1,3 +1,6 @@
+> ## ⬇️ Download Sovereign v1.2 (latest)
+> **[Sovereign-v1.2.apk](https://github.com/louissiuol90-maker/SOVEREIGN/releases/download/v1.2/Sovereign-v1.2.apk)** — Stingray watch. This is the current version. Older versions are superseded.
+
 # Sovereign
 
 **Is something watching your phone? Sovereign checks the physical tip-offs — and shows its working.**
