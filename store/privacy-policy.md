@@ -13,8 +13,10 @@ indicator with reasons.
 **Sovereign collects no data. Nothing leaves your device.**
 
 - No personal data is collected, transmitted, or shared. Settings
-  (category toggles, trusted apps), and — only if you turn tower
-  tracking on — a serving-cell log, are stored locally in app storage
+  (category toggles, trusted apps, Stingray alert toggle), and — only
+  if you turn tower tracking on — a serving-cell log, a cell baseline
+  (cells seen, days, signal range, trusted cells) and a cell-change
+  event list for Stingray watch, are stored locally in app storage
   on your device and never transmitted unless you share the log
   yourself via the share sheet.
 - No accounts, no analytics, no advertising, no trackers.
@@ -32,8 +34,10 @@ indicator with reasons.
   never transmitted.
 - **Access network state**: to read current network transport, VPN and
   private-DNS state. Traffic is not inspected.
+- **Post notifications** (optional, runtime, Stingray watch High alert
+  only): requested only if you turn "Alert me on High" on.
 - **Read phone state + precise location** (optional, runtime, tower
-  tracking only): Android requires both to read serving-cell info.
+  tracking / Stingray watch only): Android requires both to read serving-cell info.
   Location is not used for anything else and is never transmitted.
   Deny them and tracking stays off.
 

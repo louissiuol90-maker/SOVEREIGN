@@ -28,8 +28,12 @@ What it checks:
 • Microphone/camera access allowed (AppOps)
 • Battery temperature and current network state
 • Drop-down finding categories, category on/off toggles, trust-an-app
-• Optional tower tracking log (log-only, never scored; Android exposes
-  no tower credentials, so it cannot prove a tower genuine)
+• Optional tower tracking log, feeding Stingray watch — a separate
+  fake-base-station probability indicator with baseline learning of
+  your normal cells (downgrade, unknown cell, operator mismatch,
+  lonely cell, signal/timing anomalies, ping-ponging). On-device only,
+  no network lookups; Android exposes no tower credentials or
+  encryption status, so it cannot prove a tower genuine or fake
 
 Honest by design:
 • A probability indicator of compromise signs — not proof of interception,
@@ -48,6 +52,10 @@ its core function. That list is processed only on your device.
 
 ## Category / tags (suggested)
 Tools · Security · Privacy
+
+## Release notes v1.2
+Stingray watch: separate fake-base-station indicator, cell baseline
+learning with trust/forget, optional High alert. Installs over v1.1.
 
 ## Release notes v1.0
 First release: one-tap interception tip-off check, probability indicator,
